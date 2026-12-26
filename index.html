@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Price Calculator</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px 14px; background: #f4f6f8; color: #1f2937; font: 16px/1.45 Arial, sans-serif; }
+  main { max-width: 640px; margin: 0 auto; }
+  .panel { background: white; border: 1px solid #e5e7eb; border-radius: 14px; padding: 20px; margin-bottom: 14px; box-shadow: 0 2px 8px #00000008; }
+  h1 { font-size: 24px; margin: 0 0 6px; }
+  h2 { font-size: 18px; margin: 0 0 12px; }
+  .muted { color: #6b7280; font-size: 14px; margin: 0 0 18px; }
+  .entry { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: end; margin: 9px 0; }
+  label { display: block; color: #4b5563; font-size: 13px; margin-bottom: 5px; }
+  input { width: 100%; min-width: 0; padding: 11px 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 16px; }
+  input.category { background: #f9fafb; color: #374151; }
+  button { border: 0; border-radius: 8px; padding: 11px 13px; font-size: 14px; cursor: pointer; }
+  .primary { background: #2563eb; color: white; }
+  .secondary { background: #eef2ff; color: #3730a3; }
+  .clear { background: #fef2f2; color: #b91c1c; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .target { max-width: 240px; }
+  .result { background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 12px; padding: 16px; margin-top: 14px; }
+  .result .number { font-size: 32px; font-weight: 700; color: #1d4ed8; margin-top: 3px; }
+  .error { color: #b91c1c; font-size: 14px; margin-top: 10px; }
+  .method { color: #4b5563; font-size: 13px; margin-top: 8px; }
+  @media (max-width: 420px) { body { padding: 16px 10px; } .panel { padding: 15px; } }
+</style>
+</head>
+<body>
+<main>
+  <section class="panel">
+    <h1>Price Calculator</h1>
+    <p class="muted">Enter today's prices for the categories you have. You can leave any price blank.</p>
+    <h2>1. Today's reference prices</h2>
+    <div id="rows"></div>
+    <div class="actions">
+      <button class="secondary" id="add" type="button">+ Add category</button>
+      <button class="clear" id="clear" type="button">Clear all prices</button>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>2. Calculate a price</h2>
+    <div class="target">
+      <label for="target">Category you want</label>
+      <input id="target" type="number" step="any" placeholder="e.g. 72">
+    </div>
+    <div class="actions">
+      <button class="primary" id="calculate" type="button">Calculate price</button>
+    </div>
+    <div id="output" aria-live="polite"></div>
+  </section>
+  <p class="muted">The calculator uses the nearest entered category below and above your target. Only categories with a price entered are used. Enter at least two reference prices surrounding your target.</p>
+</main>
+<script>
+const rows = document.getElementById('rows');
+const output = document.getElementById('output');
+let nextCustomCategory = 130;
+
+function addRow(category, custom = false) {
+  const row = document.createElement('div');
+  row.className = 'entry';
+  const categoryInput = document.createElement('input');
+  categoryInput.className = 'category';
+  categoryInput.type = 'number';
+  categoryInput.step = 'any';
+  categoryInput.value = category;
+  categoryInput.readOnly = !custom;
+  categoryInput.setAttribute('aria-label', 'Category');
+
+  const priceWrap = document.createElement('div');
+  const label = document.createElement('label');
+  label.textContent = 'Price';
+  const priceInput = document.createElement('input');
+  priceInput.className = 'price';
+  priceInput.type = 'number';
+  priceInput.step = 'any';
+  priceInput.placeholder = 'Enter price';
+  priceInput.setAttribute('aria-label', 'Price for category ' + category);
+  priceWrap.append(label, priceInput);
+
+  const categoryWrap = document.createElement('div');
+  const categoryLabel = document.createElement('label');
+  categoryLabel.textContent = 'Category';
+  categoryWrap.append(categoryLabel, categoryInput);
+
+  if (custom) {
+    row.style.gridTemplateColumns = '1fr 1fr auto';
+    const remove = document.createElement('button');
+    remove.className = 'secondary';
+    remove.type = 'button';
+    remove.textContent = 'Remove';
+    remove.addEventListener('click', () => row.remove());
+    row.append(categoryWrap, priceWrap, remove);
+  } else {
+    row.append(categoryWrap, priceWrap);
+  }
+  rows.appendChild(row);
+}
+
+function initialise() {
+  rows.innerHTML = '';
+  for (let category = 20; category <= 120; category += 10) addRow(category);
+}
+function clearPrices() {
+  rows.querySelectorAll('.price').forEach(input => input.value = '');
+  document.getElementById('target').value = '';
+  output.innerHTML = '';
+}
+function addCustomCategory() {
+  const existing = [...rows.querySelectorAll('.category')].map(input => Number(input.value));
+  while (existing.includes(nextCustomCategory)) nextCustomCategory += 10;
+  addRow(nextCustomCategory, true);
+  nextCustomCategory += 10;
+}
+function calculate() {
+  const entries = [...rows.querySelectorAll('.entry')].map(row => {
+    const c = row.querySelector('.category').value.trim();
+    const p = row.querySelector('.price').value.trim();
+    return { c: Number(c), p: Number(p), valid: c !== '' && p !== '' && Number.isFinite(Number(c)) && Number.isFinite(Number(p)) };
+  }).filter(x => x.valid);
+
+  const targetText = document.getElementById('target').value.trim();
+  const target = Number(targetText);
+  if (targetText === '' || !Number.isFinite(target)) {
+    output.innerHTML = '<div class="error">Enter the category you want to calculate.</div>'; return;
+  }
+  if (entries.length < 2) {
+    output.innerHTML = '<div class="error">Enter prices for at least two categories.</div>'; return;
+  }
+  entries.sort((a,b) => a.c - b.c);
+  for (let i=1; i<entries.length; i++) {
+    if (entries[i].c === entries[i-1].c) {
+      output.innerHTML = '<div class="error">Duplicate categories found. Please remove the duplicate custom category.</div>'; return;
+    }
+  }
+  const exact = entries.find(x => x.c === target);
+  if (exact) {
+    output.innerHTML = `<div class="result"><div>Calculated price</div><div class="number">${exact.p.toFixed(3)}</div><div class="method">Exact reference price for category ${target}.</div></div>`;
+    return;
+  }
+  let lower, upper;
+  for (let i=0; i<entries.length-1; i++) {
+    if (entries[i].c < target && target < entries[i+1].c) {
+      lower = entries[i]; upper = entries[i+1]; break;
+    }
+  }
+  if (!lower || !upper) {
+    output.innerHTML = '<div class="error">There is no entered price both below and above your target. Enter a price for a lower and a higher category, or add a suitable category.</div>'; return;
+  }
+  const result = lower.p + ((target-lower.c)/(upper.c-lower.c))*(upper.p-lower.p);
+  output.innerHTML = `<div class="result"><div>Calculated price</div><div class="number">${result.toFixed(3)}</div><div class="method">Calculated between category ${lower.c} (${lower.p.toFixed(3)}) and category ${upper.c} (${upper.p.toFixed(3)}).</div></div>`;
+}
+document.getElementById('add').addEventListener('click', addCustomCategory);
+document.getElementById('clear').addEventListener('click', clearPrices);
+document.getElementById('calculate').addEventListener('click', calculate);
+initialise();
+</script>
+</body>
+</html>
